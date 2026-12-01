@@ -205,6 +205,47 @@ def service_new():
     )
 
 
+@app.route("/services/<int:service_id>/edit", methods=["GET", "POST"])
+def service_edit(service_id):
+    """Staff form to edit a service. GET shows the current values, POST saves."""
+    service = db.get_db().execute(
+        "SELECT * FROM services WHERE id = ?", (service_id,)
+    ).fetchone()
+    if service is None:
+        abort(404)
+    if request.method == "POST":
+        errors = validate_service(request.form)
+        name = request.form.get("name", "").strip()
+        category = request.form.get("category", "Hair").strip() or "Hair"
+        description = request.form.get("description", "").strip()
+        duration_raw = request.form.get("duration_minutes", "")
+        price_raw = request.form.get("price_dollars", "")
+        if errors:
+            return render_template(
+                "service_edit.html", service=service, errors=errors,
+                name=name, category=category, description=description,
+                duration_minutes=duration_raw, price_dollars=price_raw,
+            ), 400
+        duration_minutes = request.form.get("duration_minutes", type=int)
+        price_cents = int(round(request.form.get("price_dollars", type=float) * 100))
+        database = db.get_db()
+        database.execute(
+            "UPDATE services SET name = ?, category = ?, description = ?,"
+            " duration_minutes = ?, price_cents = ? WHERE id = ?",
+            (name, category, description, duration_minutes, price_cents, service_id),
+        )
+        database.commit()
+        flash(f"Updated {name}.")
+        return redirect(url_for("services"))
+    return render_template(
+        "service_edit.html", service=service, errors=[],
+        name=service["name"], category=service["category"],
+        description=service["description"],
+        duration_minutes=str(service["duration_minutes"]),
+        price_dollars=f"{service['price_cents'] / 100:.2f}",
+    )
+
+
 @app.route("/book")
 def book():
     return render_template(

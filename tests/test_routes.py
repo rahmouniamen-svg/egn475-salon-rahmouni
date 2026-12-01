@@ -162,3 +162,97 @@ def test_new_service_error_keeps_typed_values(client):
     assert "A service name is required." in html
     assert 'value="45"' in html
     assert 'value="19.99"' in html
+
+
+# ---------------------------------------------------------------------------
+# Week 5: edit a service
+# ---------------------------------------------------------------------------
+
+def test_edit_form_loads_current_values(client):
+    html = client.get("/services/1/edit").get_data(as_text=True)
+    assert 'value="Signature Haircut"' in html
+    assert 'value="60"' in html
+    assert 'value="45.00"' in html
+
+
+def test_edit_saves_and_redirects(client):
+    response = client.post("/services/1/edit", data=_service_form(
+        name="Signature Haircut Plus", duration_minutes="60",
+        price_dollars="55.00",
+    ), follow_redirects=True)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Updated Signature Haircut Plus." in html
+    assert "Signature Haircut Plus" in html
+    assert "$55.00" in html
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT name, price_cents FROM services WHERE id = 1"
+        ).fetchone()
+    assert row["name"] == "Signature Haircut Plus"
+    assert row["price_cents"] == 5500
+
+
+def test_edit_redirects_after_post(client):
+    # Post, redirect, get: a successful save answers with a redirect, not a page.
+    response = client.post("/services/1/edit", data=_service_form(
+        name="Signature Haircut", duration_minutes="60", price_dollars="45.00",
+    ))
+    assert response.status_code == 302
+    assert "/services" in response.headers["Location"]
+
+
+def test_edit_empty_name_shows_error_and_saves_nothing(client):
+    response = client.post("/services/1/edit", data=_service_form(
+        name="", duration_minutes="45", price_dollars="19.99",
+    ))
+    assert response.status_code == 400
+    html = response.get_data(as_text=True)
+    assert "A service name is required." in html
+    assert 'value="45"' in html
+    assert 'value="19.99"' in html
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT name FROM services WHERE id = 1"
+        ).fetchone()
+    assert row["name"] == "Signature Haircut"
+
+
+def test_edit_bad_price_and_duration_are_refused(client):
+    for overrides in (
+        {"price_dollars": "0"},
+        {"price_dollars": "abc"},
+        {"duration_minutes": "0"},
+        {"duration_minutes": "23"},
+    ):
+        response = client.post("/services/1/edit", data=_service_form(**overrides))
+        assert response.status_code == 400
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT price_cents, duration_minutes FROM services WHERE id = 1"
+        ).fetchone()
+    assert row["price_cents"] == 4500
+    assert row["duration_minutes"] == 60
+
+
+def test_edit_missing_service_returns_404(client):
+    assert client.get("/services/999/edit").status_code == 404
+    response = client.post("/services/999/edit", data=_service_form())
+    assert response.status_code == 404
+
+
+def test_flash_appears_once_after_a_successful_form(client):
+    response = client.post("/services/1/edit", data=_service_form(
+        name="Signature Haircut", duration_minutes="60", price_dollars="45.00",
+    ), follow_redirects=True)
+    html = response.get_data(as_text=True)
+    assert html.count("Updated Signature Haircut.") == 1
+    # A second load of the same page shows no flash message any more.
+    html = client.get("/services").get_data(as_text=True)
+    assert "Updated Signature Haircut." not in html
+
+
+def test_services_list_has_edit_links(client):
+    html = client.get("/services").get_data(as_text=True)
+    assert "/services/1/edit" in html
+    assert "/services/2/edit" in html

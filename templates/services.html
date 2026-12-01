@@ -14,7 +14,7 @@
     <h3>{{ service.name }}</h3>
     <p>{{ service.description }}</p>
     <p><strong>{{ service.price_cents | money }}</strong> &middot; {{ service.duration_minutes }} min</p>
-    <p><a href="{{ url_for('service_detail', service_id=service.id) }}">View details</a></p>
+    <p><a href="{{ url_for('service_detail', service_id=service.id) }}">View details</a> &middot; <a href="{{ url_for('service_edit', service_id=service.id) }}">Edit</a></p>
   </article>
   {% endfor %}
 </div>
