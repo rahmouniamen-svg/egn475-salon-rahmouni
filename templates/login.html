@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Log in — Bella Vista Salon{% endblock %}
+{% block content %}
+<h1>Log in</h1>
+<p>Log in to book appointments and see your own visits. Staff log in here too.</p>
+{% if errors %}
+{% for error in errors %}
+<p><strong>{{ error }}</strong></p>
+{% endfor %}
+{% endif %}
+<form method="post" action="{{ url_for('login') }}">
+  <label for="username">Username
+    <input type="text" id="username" name="username" value="{{ username or '' }}" placeholder="lucia">
+  </label>
+  <label for="password">Password
+    <input type="password" id="password" name="password">
+  </label>
+  <button type="submit">Log in</button>
+</form>
+<p>No account yet? <a href="{{ url_for('register') }}">Register</a>.</p>
+{% endblock %}

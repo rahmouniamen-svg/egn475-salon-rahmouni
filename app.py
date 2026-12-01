@@ -7,10 +7,16 @@ Prices are stored as whole cents and shown with two decimals via the
 ``money`` filter.
 """
 
+import functools
 import os
+import sqlite3
 from datetime import date, time as time_type
 
-from flask import Flask, abort, flash, redirect, render_template, request, url_for
+from flask import (
+    Flask, abort, flash, g, redirect, render_template, request, session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 
@@ -152,6 +158,98 @@ def lookup_helpers():
         "stylist_for": stylist_for,
         "status_label": status_label,
     }
+
+
+# ---------------------------------------------------------------------------
+# Who is logged in (Part 4): loaded before every request, so templates and
+# views can use g.user. The session only stores the user id, never a password.
+# ---------------------------------------------------------------------------
+
+@app.before_request
+def load_logged_in_user():
+    user_id = session.get("user_id")
+    if user_id is None:
+        g.user = None
+    else:
+        g.user = db.get_db().execute(
+            "SELECT * FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# Register, log in, log out (Part 3)
+# ---------------------------------------------------------------------------
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    """Create a client account. GET shows the form, POST saves it."""
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        errors = []
+        if not username:
+            errors.append("A username is required.")
+        if len(password) < 8:
+            errors.append("Password must be at least 8 characters.")
+        if errors:
+            return render_template(
+                "register.html", errors=errors, username=username,
+            ), 400
+        database = db.get_db()
+        try:
+            database.execute(
+                "INSERT INTO users (username, password_hash, role)"
+                " VALUES (?, ?, 'client')",
+                (username, generate_password_hash(password)),
+            )
+            database.commit()
+        except sqlite3.IntegrityError:
+            # The username is UNIQUE, so a second account with the same name
+            # fails here instead of crashing.
+            return render_template(
+                "register.html",
+                errors=["That username is taken."],
+                username=username,
+            ), 400
+        flash("Account created. Please log in.")
+        return redirect(url_for("login"))
+    return render_template("register.html", errors=[], username="")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Log in. GET shows the form, POST checks the password."""
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        user = db.get_db().execute(
+            "SELECT * FROM users WHERE username = ?", (username,)
+        ).fetchone()
+        if user is None or not check_password_hash(
+            user["password_hash"], password
+        ):
+            # One message for both cases, so a wrong guess does not tell an
+            # attacker whether the username exists.
+            return render_template(
+                "login.html",
+                errors=["Incorrect username or password."],
+                username=username,
+            ), 400
+        # A fresh session, then remember who logged in. Clearing first stops
+        # an old session from carrying over into the new login.
+        session.clear()
+        session["user_id"] = user["id"]
+        flash(f"Welcome back, {user['username']}.")
+        return redirect(url_for("index"))
+    return render_template("login.html", errors=[], username="")
+
+
+@app.route("/logout")
+def logout():
+    """Log out: clear the session and go home."""
+    session.clear()
+    flash("You are logged out.")
+    return redirect(url_for("index"))
 
 
 # ---------------------------------------------------------------------------
