@@ -306,3 +306,84 @@ def test_delete_post_marks_unavailable_service_with_appointments(client):
 
 def test_delete_missing_service_returns_404(client):
     assert client.post("/services/999/delete").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Week 5: appointment status workflow
+# ---------------------------------------------------------------------------
+
+def _appointment_status(appointment_id):
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT status FROM appointments WHERE id = ?", (appointment_id,)
+        ).fetchone()
+    return row["status"]
+
+
+def test_calendar_shows_status_badges_and_buttons(client):
+    html = client.get("/calendar").get_data(as_text=True)
+    assert "requested" in html
+    assert "confirmed" in html
+    assert "completed" in html
+    assert "canceled" in html
+    # Appointment 3 is requested: Confirm and Cancel buttons.
+    assert 'action="/appointments/3/status"' in html
+    assert 'value="confirmed"' in html
+    assert html.count('value="canceled"') == 2
+
+
+def test_appointments_come_from_the_database(client):
+    html = client.get("/appointments").get_data(as_text=True)
+    assert "2026-11-29" in html
+    assert "Balayage" in html
+    assert "requested" in html
+
+
+def test_status_valid_move_works(client):
+    assert _appointment_status(3) == "requested"
+    response = client.post(
+        "/appointments/3/status", data={"status": "confirmed"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "Appointment moved to confirmed." in response.get_data(as_text=True)
+    assert _appointment_status(3) == "confirmed"
+
+
+def test_status_moves_through_every_step(client):
+    client.post("/appointments/3/status", data={"status": "confirmed"})
+    assert _appointment_status(3) == "confirmed"
+    client.post("/appointments/3/status", data={"status": "completed"})
+    assert _appointment_status(3) == "completed"
+    # A completed appointment has no more buttons on the calendar.
+    html = client.get("/calendar").get_data(as_text=True)
+    assert 'action="/appointments/3/status"' not in html
+
+
+def test_status_invalid_move_is_rejected(client):
+    # Appointment 1 is completed: it cannot go back to confirmed.
+    response = client.post(
+        "/appointments/1/status", data={"status": "confirmed"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "Cannot move an appointment from completed" in response.get_data(as_text=True)
+    assert _appointment_status(1) == "completed"
+
+
+def test_status_canceled_is_terminal(client):
+    response = client.post(
+        "/appointments/2/status", data={"status": "confirmed"},
+        follow_redirects=True,
+    )
+    assert "Cannot move an appointment from canceled" in response.get_data(as_text=True)
+    assert _appointment_status(2) == "canceled"
+
+
+def test_status_get_returns_405(client):
+    assert client.get("/appointments/3/status").status_code == 405
+    assert _appointment_status(3) == "requested"
+
+
+def test_status_missing_appointment_returns_404(client):
+    assert client.post("/appointments/999/status", data={"status": "confirmed"}).status_code == 404

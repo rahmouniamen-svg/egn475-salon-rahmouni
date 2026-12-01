@@ -22,33 +22,24 @@ os.makedirs(app.instance_path, exist_ok=True)
 db.init_app(app)
 
 # ---------------------------------------------------------------------------
-# Sample data still used in Week 4 for the calendar / appointments pages
-# (no stylists table yet in the Week 4 schema)
-# ---------------------------------------------------------------------------
-
+# Sample data still used in Week 5: the stylists (no stylists table yet).
+# Appointments now live in the database (schema.sql) with the Week 5
+# status workflow: requested -> confirmed -> completed, or canceled
+# from requested or confirmed.
 SAMPLE_STYLISTS = [
     {"id": 1, "name": "Sofia Marino", "role": "Senior Stylist"},
     {"id": 2, "name": "Elena Ruiz", "role": "Color Specialist"},
     {"id": 3, "name": "Maya Chen", "role": "Nail Artist"},
 ]
 
-# Staff calendar: one fixed day, one flat list grouped by stylist in the view.
-SAMPLE_BOOKINGS = [
-    {"id": 1, "client": "Lucia Fernandez", "service_id": 1, "stylist_id": 1, "time": "9:00 AM", "status": "Confirmed"},
-    {"id": 2, "client": "Ana Gomez", "service_id": 2, "stylist_id": 1, "time": "10:30 AM", "status": "Checked in"},
-    {"id": 3, "client": "Camila Torres", "service_id": 3, "stylist_id": 2, "time": "9:30 AM", "status": "Confirmed"},
-    {"id": 4, "client": "Valentina Ruiz", "service_id": 4, "stylist_id": 2, "time": "12:00 PM", "status": "Pending"},
-    {"id": 5, "client": "Sofia Delgado", "service_id": 5, "stylist_id": 3, "time": "10:00 AM", "status": "Confirmed"},
-    {"id": 6, "client": "Isabella Morales", "service_id": 6, "stylist_id": 3, "time": "11:30 AM", "status": "Pending"},
-]
-
-# My appointments: history for one sample client.
-SAMPLE_APPOINTMENTS = [
-    {"id": 1, "client": "Lucia Fernandez", "service_id": 1, "stylist_id": 1, "date": "2026-11-15", "time": "9:00 AM", "status": "Completed"},
-    {"id": 2, "client": "Lucia Fernandez", "service_id": 5, "stylist_id": 3, "date": "2026-11-08", "time": "10:00 AM", "status": "Cancelled"},
-    {"id": 3, "client": "Lucia Fernandez", "service_id": 3, "stylist_id": 2, "date": "2026-11-29", "time": "10:00 AM", "status": "Upcoming"},
-    {"id": 4, "client": "Lucia Fernandez", "service_id": 2, "stylist_id": 1, "date": "2026-12-05", "time": "11:00 AM", "status": "Upcoming"},
-]
+# The appointment status workflow, defined in one place. A move is only
+# allowed if the new status is in the list for the current status.
+ALLOWED_MOVES = {
+    "requested": ["confirmed", "canceled"],
+    "confirmed": ["completed", "canceled"],
+    "completed": [],
+    "canceled": [],
+}
 
 
 def find_by_id(records, record_id):
@@ -293,21 +284,58 @@ def book():
 
 @app.route("/calendar")
 def calendar():
+    appointments = db.get_db().execute(
+        "SELECT a.*, s.name AS service_name, s.duration_minutes"
+        " FROM appointments a JOIN services s ON s.id = a.service_id"
+        " ORDER BY a.date, a.time"
+    ).fetchall()
     by_stylist = {stylist["id"]: [] for stylist in SAMPLE_STYLISTS}
-    for booking in SAMPLE_BOOKINGS:
-        by_stylist.setdefault(booking["stylist_id"], []).append(booking)
+    for appointment in appointments:
+        by_stylist.setdefault(appointment["stylist_id"], []).append(appointment)
     return render_template(
         "calendar.html",
         stylists=SAMPLE_STYLISTS,
         by_stylist=by_stylist,
-        bookings=SAMPLE_BOOKINGS,
+        allowed_moves=ALLOWED_MOVES,
     )
+
+
+@app.route("/appointments/<int:appointment_id>/status", methods=["POST"])
+def appointment_status(appointment_id):
+    """Move an appointment to its next status. POST only.
+
+    The move must be allowed by ALLOWED_MOVES for the current status.
+    An invalid move changes nothing and flashes an error instead.
+    """
+    database = db.get_db()
+    appointment = database.execute(
+        "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
+    ).fetchone()
+    if appointment is None:
+        abort(404)
+    new_status = request.form.get("status", "")
+    if new_status not in ALLOWED_MOVES.get(appointment["status"], []):
+        flash(
+            f"Cannot move an appointment from {appointment['status']} to "
+            f"{new_status or 'that status'}."
+        )
+        return redirect(url_for("calendar"))
+    database.execute(
+        "UPDATE appointments SET status = ? WHERE id = ?",
+        (new_status, appointment_id),
+    )
+    database.commit()
+    flash(f"Appointment moved to {new_status}.")
+    return redirect(url_for("calendar"))
 
 
 @app.route("/appointments")
 def appointments():
+    rows = db.get_db().execute(
+        "SELECT * FROM appointments WHERE user_id = 1 ORDER BY date, time"
+    ).fetchall()
     return render_template(
-        "appointments.html", appointments=SAMPLE_APPOINTMENTS
+        "appointments.html", appointments=rows
     )
 
 

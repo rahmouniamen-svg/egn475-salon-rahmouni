@@ -2,21 +2,26 @@
 {% block title %}Staff Calendar — Bella Vista Salon{% endblock %}
 {% block content %}
 <h1>Staff Calendar</h1>
-<p>Today's bookings — one column per stylist.</p>
+<p>Appointments — one column per stylist. Each card shows its status and the buttons for the next allowed step.</p>
 <div class="grid">
   {% for stylist in stylists %}
   <article>
     <h2>{{ stylist.name }}</h2>
     <p>{{ stylist.role }}</p>
-    {% for booking in by_stylist[stylist.id] %}
-    {% set service = service_for(booking.service_id) %}
+    {% for appointment in by_stylist[stylist.id] %}
     <p>
-      <strong>{{ booking.time }}</strong> — {{ booking.client }}<br>
-      {{ service.name }} ({{ service.duration_minutes }} min)<br>
-      <span class="badge">{{ status_label(booking.status) }}</span>
+      <strong>{{ appointment.date }} {{ appointment.time }}</strong> — {{ appointment.client_name }}<br>
+      {{ appointment.service_name }} ({{ appointment.duration_minutes }} min)<br>
+      <span class="badge">{{ appointment.status }}</span>
     </p>
+    {% for next_status in allowed_moves[appointment.status] %}
+    <form method="post" action="{{ url_for('appointment_status', appointment_id=appointment.id) }}">
+      <input type="hidden" name="status" value="{{ next_status }}">
+      <button type="submit">{{ next_status | capitalize }}</button>
+    </form>
+    {% endfor %}
     {% else %}
-    <p>No bookings today.</p>
+    <p>No bookings.</p>
     {% endfor %}
   </article>
   {% endfor %}
