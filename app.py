@@ -8,6 +8,7 @@ Prices are stored as whole cents and shown with two decimals via the
 """
 
 import os
+from datetime import date, time as time_type
 
 from flask import Flask, abort, flash, redirect, render_template, request, url_for
 
@@ -83,6 +84,38 @@ def validate_service(form):
         errors.append("Enter a price in dollars.")
     elif price <= 0:
         errors.append("Price must be more than $0.")
+    return errors
+
+
+def validate_appointment(form):
+    """Check a booking form and return a list of error messages (empty = OK)."""
+    errors = []
+    if not form.get("name", "").strip():
+        errors.append("Your name is required.")
+    service_id = form.get("service_id", type=int)
+    if service_id is None:
+        errors.append("Choose a service.")
+    else:
+        service = db.get_db().execute(
+            "SELECT id FROM services WHERE id = ? AND active = 1",
+            (service_id,),
+        ).fetchone()
+        if service is None:
+            errors.append("Choose an available service.")
+    date_text = form.get("date", "")
+    try:
+        day = date.fromisoformat(date_text)
+        if day < date.today():
+            errors.append("Choose a date that is not in the past.")
+    except ValueError:
+        errors.append("Choose a date.")
+    time_text = form.get("time", "")
+    try:
+        chosen = time_type.fromisoformat(time_text)
+        if not (time_type(9, 0) <= chosen <= time_type(17, 30)):
+            errors.append("Choose a time between 09:00 and 17:30.")
+    except ValueError:
+        errors.append("Choose a time.")
     return errors
 
 
@@ -275,10 +308,37 @@ def service_delete(service_id):
     return redirect(url_for("services"))
 
 
-@app.route("/book")
+@app.route("/book", methods=["GET", "POST"])
 def book():
+    """Book an appointment. GET shows the form, POST saves it as requested."""
+    if request.method == "POST":
+        errors = validate_appointment(request.form)
+        values = {
+            "name": request.form.get("name", ""),
+            "service_id": request.form.get("service_id", ""),
+            "stylist_id": request.form.get("stylist_id", ""),
+            "date": request.form.get("date", ""),
+            "time": request.form.get("time", ""),
+        }
+        if errors:
+            return render_template(
+                "book.html", services=get_services(), stylists=SAMPLE_STYLISTS,
+                errors=errors, **values,
+            ), 400
+        database = db.get_db()
+        database.execute(
+            "INSERT INTO appointments (user_id, service_id, stylist_id,"
+            " client_name, date, time, status)"
+            " VALUES (1, ?, ?, ?, ?, ?, 'requested')",
+            (values["service_id"], values["stylist_id"] or 1,
+             values["name"].strip(), values["date"], values["time"]),
+        )
+        database.commit()
+        flash("Appointment requested.")
+        return redirect(url_for("appointments"))
     return render_template(
-        "book.html", services=get_services(), stylists=SAMPLE_STYLISTS
+        "book.html", services=get_services(), stylists=SAMPLE_STYLISTS,
+        errors=[], name="", service_id="", stylist_id="", date="", time="",
     )
 
 

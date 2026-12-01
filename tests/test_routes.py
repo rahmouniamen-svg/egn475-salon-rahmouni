@@ -387,3 +387,58 @@ def test_status_get_returns_405(client):
 
 def test_status_missing_appointment_returns_404(client):
     assert client.post("/appointments/999/status", data={"status": "confirmed"}).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Week 5: book an appointment (validation + save as requested)
+# ---------------------------------------------------------------------------
+
+def _booking_form(**overrides):
+    data = {
+        "name": "Ana Gomez",
+        "service_id": "1",
+        "stylist_id": "1",
+        "date": "2027-01-15",
+        "time": "10:00",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_book_valid_appointment_saves_as_requested(client):
+    response = client.post("/book", data=_booking_form(), follow_redirects=True)
+    assert response.status_code == 200
+    assert "Appointment requested." in response.get_data(as_text=True)
+    assert "2027-01-15" in response.get_data(as_text=True)
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT client_name, status FROM appointments"
+            " WHERE client_name = 'Ana Gomez'"
+        ).fetchone()
+    assert row["status"] == "requested"
+
+
+def test_book_past_date_is_refused(client):
+    response = client.post("/book", data=_booking_form(date="2020-01-01"))
+    assert response.status_code == 400
+    assert "not in the past" in response.get_data(as_text=True)
+
+
+def test_book_time_outside_opening_hours_is_refused(client):
+    for time in ("08:00", "18:00"):
+        response = client.post("/book", data=_booking_form(time=time))
+        assert response.status_code == 400
+        assert "between 09:00 and 17:30" in response.get_data(as_text=True)
+
+
+def test_book_opening_and_closing_times_are_allowed(client):
+    for time in ("09:00", "17:30"):
+        response = client.post("/book", data=_booking_form(time=time))
+        assert response.status_code == 302
+
+
+def test_book_error_keeps_typed_values(client):
+    response = client.post("/book", data=_booking_form(date="2020-01-01"))
+    html = response.get_data(as_text=True)
+    assert 'value="Ana Gomez"' in html
+    assert 'value="2020-01-01"' in html

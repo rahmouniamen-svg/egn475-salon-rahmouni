@@ -2,30 +2,35 @@
 {% block title %}Book an appointment — Bella Vista Salon{% endblock %}
 {% block content %}
 <h1>Book an appointment</h1>
-<p>Display-only form in Week 3 — saving arrives in Week 4.</p>
-<form>
+<p>Pick a service, a stylist, a date and a time. The salon is open 09:00 to 17:30. Your appointment starts as requested.</p>
+{% if errors %}
+{% for error in errors %}
+<p><strong>{{ error }}</strong></p>
+{% endfor %}
+{% endif %}
+<form method="post" action="{{ url_for('book') }}">
   <label for="name">Your name
-    <input type="text" id="name" name="name" placeholder="Lucia Fernandez">
+    <input type="text" id="name" name="name" value="{{ name or '' }}" placeholder="Lucia Fernandez">
   </label>
   <label for="service">Service
     <select id="service" name="service_id">
       {% for service in services %}
-      <option value="{{ service.id }}">{{ service.name }} — {{ service.price_cents | money }}</option>
+      <option value="{{ service.id }}" {% if service_id == service.id|string %}selected{% endif %}>{{ service.name }} — {{ service.price_cents | money }}</option>
       {% endfor %}
     </select>
   </label>
   <label for="stylist">Stylist
     <select id="stylist" name="stylist_id">
       {% for stylist in stylists %}
-      <option value="{{ stylist.id }}">{{ stylist.name }} — {{ stylist.role }}</option>
+      <option value="{{ stylist.id }}" {% if stylist_id == stylist.id|string %}selected{% endif %}>{{ stylist.name }} — {{ stylist.role }}</option>
       {% endfor %}
     </select>
   </label>
   <label for="date">Date
-    <input type="date" id="date" name="date">
+    <input type="date" id="date" name="date" value="{{ date or '' }}">
   </label>
-  <label for="time">Time
-    <input type="time" id="time" name="time">
+  <label for="time">Time (09:00 to 17:30)
+    <input type="time" id="time" name="time" value="{{ time or '' }}">
   </label>
   <button type="submit">Request appointment</button>
 </form>
