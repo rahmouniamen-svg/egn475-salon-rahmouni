@@ -15,11 +15,34 @@
     <p>{{ service.description }}</p>
     <p><strong>{{ service.price_cents | money }}</strong> &middot; {{ service.duration_minutes }} min</p>
     <p><a href="{{ url_for('service_detail', service_id=service.id) }}">View details</a> &middot; <a href="{{ url_for('service_edit', service_id=service.id) }}">Edit</a></p>
+    <form method="post" action="{{ url_for('service_delete', service_id=service.id) }}" onsubmit="return confirm('Delete this service?')">
+      <button type="submit">Delete</button>
+    </form>
   </article>
   {% endfor %}
 </div>
 {% endfor %}
 {% else %}
 <p>No services available yet.</p>
+{% endif %}
+
+{% if unavailable %}
+<h2>Unavailable</h2>
+<p>These services have appointments, so they were marked unavailable instead of deleted. They do not show in the list above.</p>
+<div class="grid">
+  {% for service in unavailable %}
+  <article>
+    <span class="tag">{{ service.category }}</span>
+    <span class="badge">Unavailable</span>
+    <h3>{{ service.name }}</h3>
+    <p>{{ service.description }}</p>
+    <p><strong>{{ service.price_cents | money }}</strong> &middot; {{ service.duration_minutes }} min</p>
+    <p><a href="{{ url_for('service_edit', service_id=service.id) }}">Edit</a></p>
+    <form method="post" action="{{ url_for('service_delete', service_id=service.id) }}" onsubmit="return confirm('Delete this service?')">
+      <button type="submit">Delete</button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
 {% endif %}
 {% endblock %}

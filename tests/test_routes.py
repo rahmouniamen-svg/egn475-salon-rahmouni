@@ -256,3 +256,53 @@ def test_services_list_has_edit_links(client):
     html = client.get("/services").get_data(as_text=True)
     assert "/services/1/edit" in html
     assert "/services/2/edit" in html
+
+
+# ---------------------------------------------------------------------------
+# Week 5: delete a service (POST only)
+# ---------------------------------------------------------------------------
+
+def test_delete_get_returns_405(client):
+    # Typing the delete URL in the address bar must not delete anything.
+    assert client.get("/services/4/delete").status_code == 405
+    html = client.get("/services").get_data(as_text=True)
+    assert "Full Color &amp; Gloss" in html
+
+
+def test_delete_post_removes_service_without_appointments(client):
+    # Service 4 (Full Color & Gloss) has no appointments in the seed data.
+    response = client.post("/services/4/delete", follow_redirects=True)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Deleted Full Color &amp; Gloss." in html
+    assert "Full Color &amp; Gloss" not in client.get("/services").get_data(as_text=True)
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT COUNT(*) FROM services WHERE id = 4"
+        ).fetchone()
+    assert row[0] == 0
+
+
+def test_delete_post_marks_unavailable_service_with_appointments(client):
+    # Service 1 (Signature Haircut) has appointments, so it stays in the
+    # database and is marked unavailable instead of deleted.
+    response = client.post("/services/1/delete", follow_redirects=True)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "marked unavailable instead of deleted" in html
+    assert "Unavailable" in html
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT active FROM services WHERE id = 1"
+        ).fetchone()
+    assert row["active"] == 0
+    # On a fresh load (no flash message), the name is gone from the main
+    # list and shows only in the Unavailable section.
+    html = client.get("/services").get_data(as_text=True)
+    before, after = html.split("<h2>Unavailable</h2>")
+    assert "Signature Haircut" not in before
+    assert "Signature Haircut" in after
+
+
+def test_delete_missing_service_returns_404(client):
+    assert client.post("/services/999/delete").status_code == 404

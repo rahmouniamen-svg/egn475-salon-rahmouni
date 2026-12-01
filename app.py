@@ -149,8 +149,13 @@ def services():
     grouped = {}
     for service in all_services:
         grouped.setdefault(service["category"], []).append(service)
+    unavailable = db.get_db().execute(
+        "SELECT id, name, category, description, duration_minutes, price_cents"
+        " FROM services WHERE active = 0 ORDER BY category, name"
+    ).fetchall()
     return render_template(
-        "services.html", services=all_services, grouped_services=grouped
+        "services.html", services=all_services, grouped_services=grouped,
+        unavailable=unavailable,
     )
 
 
@@ -244,6 +249,39 @@ def service_edit(service_id):
         duration_minutes=str(service["duration_minutes"]),
         price_dollars=f"{service['price_cents'] / 100:.2f}",
     )
+
+
+@app.route("/services/<int:service_id>/delete", methods=["POST"])
+def service_delete(service_id):
+    """Delete a service. POST only, so a plain link can never delete anything.
+
+    A service that already has appointments is not deleted: it is marked
+    unavailable (active = 0) instead, so the old appointments still make sense.
+    """
+    database = db.get_db()
+    service = database.execute(
+        "SELECT * FROM services WHERE id = ?", (service_id,)
+    ).fetchone()
+    if service is None:
+        abort(404)
+    has_appointments = database.execute(
+        "SELECT COUNT(*) FROM appointments WHERE service_id = ?",
+        (service_id,),
+    ).fetchone()[0] > 0
+    if has_appointments:
+        database.execute(
+            "UPDATE services SET active = 0 WHERE id = ?", (service_id,)
+        )
+        database.commit()
+        flash(
+            f"{service['name']} has appointments, so it was marked "
+            "unavailable instead of deleted."
+        )
+    else:
+        database.execute("DELETE FROM services WHERE id = ?", (service_id,))
+        database.commit()
+        flash(f"Deleted {service['name']}.")
+    return redirect(url_for("services"))
 
 
 @app.route("/book")
