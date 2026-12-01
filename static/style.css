@@ -28,6 +28,12 @@
   font-size: 0.8rem;
 }
 
+/* Wide tables scroll sideways on a phone-sized window instead of
+   overflowing the page. */
+.table-scroll {
+  overflow-x: auto;
+}
+
 article {
   display: flex;
   flex-direction: column;

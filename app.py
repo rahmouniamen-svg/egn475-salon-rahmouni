@@ -465,8 +465,8 @@ def book():
         database.execute(
             "INSERT INTO appointments (user_id, service_id, stylist_id,"
             " client_name, date, time, status)"
-            " VALUES (1, ?, ?, ?, ?, ?, 'requested')",
-            (values["service_id"], values["stylist_id"] or 1,
+            " VALUES (?, ?, ?, ?, ?, ?, 'requested')",
+            (g.user["id"], values["service_id"], values["stylist_id"] or 1,
              values["name"].strip(), values["date"], values["time"]),
         )
         database.commit()
@@ -532,9 +532,18 @@ def appointment_status(appointment_id):
 @app.route("/appointments")
 @login_required
 def appointments():
-    rows = db.get_db().execute(
-        "SELECT * FROM appointments WHERE user_id = 1 ORDER BY date, time"
-    ).fetchall()
+    # Ownership rule: a client sees only their own appointments. Staff see
+    # all of them — they need the full list to run the salon, and the staff
+    # calendar already shows every appointment anyway.
+    if g.user["role"] == "staff":
+        rows = db.get_db().execute(
+            "SELECT * FROM appointments ORDER BY date, time"
+        ).fetchall()
+    else:
+        rows = db.get_db().execute(
+            "SELECT * FROM appointments WHERE user_id = ? ORDER BY date, time",
+            (g.user["id"],),
+        ).fetchall()
     return render_template(
         "appointments.html", appointments=rows
     )

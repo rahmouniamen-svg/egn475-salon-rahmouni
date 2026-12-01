@@ -16,10 +16,18 @@
       <ul>
         <li><a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Home</a></li>
         <li><a href="{{ url_for('services') }}" {% if request.endpoint in ['services', 'service_detail'] %}aria-current="page"{% endif %}>Services</a></li>
+        {% if g.user %}
         <li><a href="{{ url_for('book') }}" {% if request.endpoint == 'book' %}aria-current="page"{% endif %}>Book</a></li>
-        <li><a href="{{ url_for('calendar') }}" {% if request.endpoint == 'calendar' %}aria-current="page"{% endif %}>Staff Calendar</a></li>
         <li><a href="{{ url_for('appointments') }}" {% if request.endpoint == 'appointments' %}aria-current="page"{% endif %}>My Appointments</a></li>
+        {% if g.user["role"] == "staff" %}
+        <li><a href="{{ url_for('calendar') }}" {% if request.endpoint == 'calendar' %}aria-current="page"{% endif %}>Staff Calendar</a></li>
         <li><a href="{{ url_for('service_new') }}" {% if request.endpoint == 'service_new' %}aria-current="page"{% endif %}>Add Service</a></li>
+        {% endif %}
+        <li><a href="{{ url_for('logout') }}">Log out ({{ g.user["username"] }})</a></li>
+        {% else %}
+        <li><a href="{{ url_for('login') }}" {% if request.endpoint == 'login' %}aria-current="page"{% endif %}>Log in</a></li>
+        <li><a href="{{ url_for('register') }}" {% if request.endpoint == 'register' %}aria-current="page"{% endif %}>Register</a></li>
+        {% endif %}
       </ul>
     </nav>
   </header>
