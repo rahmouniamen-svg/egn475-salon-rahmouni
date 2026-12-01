@@ -253,6 +253,36 @@ def logout():
 
 
 # ---------------------------------------------------------------------------
+# Route protection (Part 5)
+# ---------------------------------------------------------------------------
+
+def login_required(view):
+    """Only let logged-in users through; guests go to the login page."""
+    @functools.wraps(view)
+    def wrapped_view(**kwargs):
+        if g.user is None:
+            return redirect(url_for("login"))
+        return view(**kwargs)
+    return wrapped_view
+
+
+def staff_required(view):
+    """Only let staff through; anyone else gets a 403.
+
+    I wrote this one myself: it checks the role on g.user and stops the
+    request with abort(403) when the role is not staff. It sits under
+    @login_required on every staff route, so g.user is never None here —
+    a guest is redirected to the login page before this check runs.
+    """
+    @functools.wraps(view)
+    def wrapped_view(**kwargs):
+        if g.user["role"] != "staff":
+            abort(403)
+        return view(**kwargs)
+    return wrapped_view
+
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
 
@@ -299,6 +329,8 @@ def service_detail(service_id):
 
 
 @app.route("/admin/services/new", methods=["GET", "POST"])
+@login_required
+@staff_required
 def service_new():
     """Staff form to add a service. GET shows the form, POST saves it."""
     if request.method == "POST":
@@ -334,6 +366,8 @@ def service_new():
 
 
 @app.route("/services/<int:service_id>/edit", methods=["GET", "POST"])
+@login_required
+@staff_required
 def service_edit(service_id):
     """Staff form to edit a service. GET shows the current values, POST saves."""
     service = db.get_db().execute(
@@ -375,6 +409,8 @@ def service_edit(service_id):
 
 
 @app.route("/services/<int:service_id>/delete", methods=["POST"])
+@login_required
+@staff_required
 def service_delete(service_id):
     """Delete a service. POST only, so a plain link can never delete anything.
 
@@ -408,6 +444,7 @@ def service_delete(service_id):
 
 
 @app.route("/book", methods=["GET", "POST"])
+@login_required
 def book():
     """Book an appointment. GET shows the form, POST saves it as requested."""
     if request.method == "POST":
@@ -442,6 +479,8 @@ def book():
 
 
 @app.route("/calendar")
+@login_required
+@staff_required
 def calendar():
     appointments = db.get_db().execute(
         "SELECT a.*, s.name AS service_name, s.duration_minutes"
@@ -460,6 +499,8 @@ def calendar():
 
 
 @app.route("/appointments/<int:appointment_id>/status", methods=["POST"])
+@login_required
+@staff_required
 def appointment_status(appointment_id):
     """Move an appointment to its next status. POST only.
 
@@ -489,6 +530,7 @@ def appointment_status(appointment_id):
 
 
 @app.route("/appointments")
+@login_required
 def appointments():
     rows = db.get_db().execute(
         "SELECT * FROM appointments WHERE user_id = 1 ORDER BY date, time"
@@ -496,6 +538,11 @@ def appointments():
     return render_template(
         "appointments.html", appointments=rows
     )
+
+
+@app.errorhandler(403)
+def forbidden(error):
+    return render_template("403.html"), 403
 
 
 @app.errorhandler(404)

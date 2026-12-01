@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Not allowed — Bella Vista Salon{% endblock %}
+{% block content %}
+<h1>403 — Not allowed</h1>
+<p>This page is for staff only. If you are staff, log in with your staff account; otherwise, this is not a page you can use.</p>
+<p><a href="{{ url_for('index') }}">Go home</a></p>
+{% endblock %}
