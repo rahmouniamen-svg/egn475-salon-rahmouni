@@ -8,6 +8,7 @@ import sqlite3
 
 import click
 from flask import current_app, g
+from werkzeug.security import generate_password_hash
 
 
 def get_db():
@@ -30,10 +31,31 @@ def init_db():
         db.executescript(f.read().decode("utf8"))
 
 
+def seed_users(db=None):
+    """Create the two seed accounts with real password hashes.
+
+    A hash cannot be written by hand in schema.sql, so the users live here.
+    lucia is a client (id 1, so the seeded appointments belong to her) and
+    sofia is staff (id 2). Passwords are 'lucia1234' and 'sofia1234'.
+    """
+    database = db if db is not None else get_db()
+    for username, password, role in (
+        ("lucia", "lucia1234", "client"),
+        ("sofia", "sofia1234", "staff"),
+    ):
+        database.execute(
+            "INSERT INTO users (username, password_hash, role)"
+            " VALUES (?, ?, ?)",
+            (username, generate_password_hash(password), role),
+        )
+    database.commit()
+
+
 @click.command("init-db")
 def init_db_command():
     """Clear the existing data and create new tables."""
     init_db()
+    seed_users()
     click.echo("Initialized the database.")
 
 

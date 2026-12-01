@@ -11,7 +11,7 @@ CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'client'
+    role TEXT NOT NULL CHECK (role IN ('client', 'staff'))
 );
 
 CREATE TABLE services (
@@ -37,13 +37,11 @@ CREATE TABLE appointments (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Seed data: 3 users, 7 services, 4 appointments.
--- password_hash values are placeholders; real hashing arrives in Week 6.
-INSERT INTO users (username, password_hash, role) VALUES
-    ('lucia', 'placeholder-hash-lucia', 'client'),
-    ('sofia', 'placeholder-hash-sofia', 'staff'),
-    ('admin', 'placeholder-hash-admin', 'admin');
-
+-- Seed data: 7 services, 4 appointments.
+-- Users are NOT seeded here: a password hash cannot be written by hand in
+-- schema.sql. The init-db command creates them with generate_password_hash()
+-- (see db.py seed_users): lucia (client) is id 1, sofia (staff) is id 2,
+-- and the appointments below belong to lucia.
 INSERT INTO services (name, category, description, duration_minutes, price_cents, active) VALUES
     ('Signature Haircut', 'Hair', 'Consultation, wash, precision cut and finish styling.', 60, 4500, 1),
     ('Blowout & Style', 'Hair', 'Wash, blow-dry and styled finish for a polished look.', 45, 3500, 1),

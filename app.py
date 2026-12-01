@@ -16,9 +16,10 @@ import db
 
 app = Flask(__name__)
 app.config["DATABASE"] = os.path.join(app.instance_path, "salon.sqlite")
-# Flash messages need a secret key. A dev key is fine for this class
-# prototype; a real deployment would set SECRET_KEY in the environment.
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "bella-vista-dev-key")
+# Flash messages need a secret key. The key comes from the environment in a
+# real deployment; "dev" is only the fallback for this class prototype.
+# Never commit a real secret key to GitHub.
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 os.makedirs(app.instance_path, exist_ok=True)
 db.init_app(app)
 
