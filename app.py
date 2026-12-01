@@ -9,12 +9,15 @@ Prices are stored as whole cents and shown with two decimals via the
 
 import os
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, url_for
 
 import db
 
 app = Flask(__name__)
 app.config["DATABASE"] = os.path.join(app.instance_path, "salon.sqlite")
+# Flash messages need a secret key. A dev key is fine for this class
+# prototype; a real deployment would set SECRET_KEY in the environment.
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "bella-vista-dev-key")
 os.makedirs(app.instance_path, exist_ok=True)
 db.init_app(app)
 
