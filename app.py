@@ -67,6 +67,34 @@ def get_services():
     ).fetchall()
 
 
+def validate_service(form):
+    """Check a service form and return a list of error messages (empty = OK).
+
+    One function for both the create and the edit form, so the rules live in
+    one place. ``form.get(..., type=int)`` and ``type=float`` return None for
+    bad input instead of crashing.
+    """
+    errors = []
+    if not form.get("name", "").strip():
+        errors.append("A service name is required.")
+    duration = form.get("duration_minutes", type=int)
+    if duration is None:
+        errors.append("Enter a duration in whole minutes.")
+    elif duration < 15 or duration > 240:
+        errors.append("Duration must be between 15 and 240 minutes.")
+    elif duration % 15 != 0:
+        errors.append(
+            "Duration must be a multiple of 15 minutes: the salon books in "
+            "15-minute slots, so a duration like 23 minutes cannot be scheduled."
+        )
+    price = form.get("price_dollars", type=float)
+    if price is None:
+        errors.append("Enter a price in dollars.")
+    elif price <= 0:
+        errors.append("Price must be more than $0.")
+    return errors
+
+
 # ---------------------------------------------------------------------------
 # Jinja helpers
 # ---------------------------------------------------------------------------
@@ -146,25 +174,20 @@ def service_detail(service_id):
 def service_new():
     """Staff form to add a service. GET shows the form, POST saves it."""
     if request.method == "POST":
+        errors = validate_service(request.form)
         name = request.form.get("name", "").strip()
         category = request.form.get("category", "Hair").strip() or "Hair"
         description = request.form.get("description", "").strip()
-        error = None
-        try:
-            duration_minutes = int(request.form.get("duration_minutes", ""))
-            price_cents = int(round(float(request.form.get("price_dollars", "")) * 100))
-            if duration_minutes <= 0 or price_cents < 0:
-                raise ValueError
-        except (TypeError, ValueError):
-            duration_minutes = price_cents = None
-            error = "Enter a duration in minutes and a price in dollars."
-        if not name:
-            error = "A service name is required."
-        if error:
+        duration_raw = request.form.get("duration_minutes", "")
+        price_raw = request.form.get("price_dollars", "")
+        if errors:
             return render_template(
-                "service_new.html", error=error,
+                "service_new.html", errors=errors,
                 name=name, category=category, description=description,
+                duration_minutes=duration_raw, price_dollars=price_raw,
             ), 400
+        duration_minutes = request.form.get("duration_minutes", type=int)
+        price_cents = int(round(request.form.get("price_dollars", type=float) * 100))
         database = db.get_db()
         database.execute(
             "INSERT INTO services (name, category, description,"
@@ -173,8 +196,13 @@ def service_new():
             (name, category, description, duration_minutes, price_cents),
         )
         database.commit()
+        flash(f"Added {name}.")
         return redirect(url_for("services"))
-    return render_template("service_new.html", error=None)
+    return render_template(
+        "service_new.html", errors=[],
+        name="", category="Hair", description="",
+        duration_minutes="", price_dollars="",
+    )
 
 
 @app.route("/book")

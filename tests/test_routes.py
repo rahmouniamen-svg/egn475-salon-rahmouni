@@ -103,3 +103,62 @@ def test_services_come_from_the_database(client):
     with app.app_context():
         rows = db.get_db().execute("SELECT COUNT(*) FROM services").fetchone()
     assert rows[0] == 7
+
+
+# ---------------------------------------------------------------------------
+# Week 5: server-side validation (shared by create and edit)
+# ---------------------------------------------------------------------------
+
+def _service_form(**overrides):
+    data = {
+        "name": "Test Facial",
+        "category": "Nails",
+        "description": "A test service.",
+        "duration_minutes": "30",
+        "price_dollars": "25.50",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_new_service_duration_must_be_multiple_of_15(client):
+    # My own rule: the salon books in 15-minute slots.
+    response = client.post("/admin/services/new", data=_service_form(duration_minutes="23"))
+    assert response.status_code == 400
+    assert "multiple of 15" in response.get_data(as_text=True)
+    html = client.get("/services").get_data(as_text=True)
+    assert "Test Facial" not in html
+
+
+def test_new_service_price_text_is_refused(client):
+    response = client.post("/admin/services/new", data=_service_form(price_dollars="abc"))
+    assert response.status_code == 400
+    assert "Enter a price" in response.get_data(as_text=True)
+    html = client.get("/services").get_data(as_text=True)
+    assert "Test Facial" not in html
+
+
+def test_new_service_zero_duration_and_price_are_refused(client):
+    for overrides in ({"duration_minutes": "0"}, {"price_dollars": "0"}):
+        response = client.post("/admin/services/new", data=_service_form(**overrides))
+        assert response.status_code == 400
+    html = client.get("/services").get_data(as_text=True)
+    assert "Test Facial" not in html
+
+
+def test_new_service_duration_over_240_is_refused(client):
+    response = client.post("/admin/services/new", data=_service_form(duration_minutes="300"))
+    assert response.status_code == 400
+    assert "between 15 and 240" in response.get_data(as_text=True)
+
+
+def test_new_service_error_keeps_typed_values(client):
+    response = client.post(
+        "/admin/services/new",
+        data=_service_form(name="", duration_minutes="45", price_dollars="19.99"),
+    )
+    assert response.status_code == 400
+    html = response.get_data(as_text=True)
+    assert "A service name is required." in html
+    assert 'value="45"' in html
+    assert 'value="19.99"' in html
