@@ -707,3 +707,17 @@ def test_guests_do_not_see_edit_links(client):
     login_staff(client)
     html = client.get("/services").get_data(as_text=True)
     assert "/services/1/edit" in html
+
+
+def test_detail_of_unavailable_service_has_no_book_button(client):
+    login_staff(client)
+    # Service 1 (Signature Haircut) has appointments, so deleting it marks
+    # it unavailable instead of removing it.
+    client.post("/services/1/delete", follow_redirects=True)
+    html = client.get("/services/1").get_data(as_text=True)
+    assert "Unavailable" in html
+    assert "Book this service" not in html
+    # An available service still offers booking.
+    html = client.get("/services/2").get_data(as_text=True)
+    assert "Book this service" in html
+    assert "Unavailable" not in html

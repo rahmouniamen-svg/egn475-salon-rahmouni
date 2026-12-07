@@ -6,7 +6,11 @@
 <p><span class="tag">{{ service.category }}</span></p>
 <p>{{ service.description }}</p>
 <p><strong>{{ service.price_cents | money }}</strong> &middot; {{ service.duration_minutes }} minutes</p>
+{% if service.active %}
 <p><a href="{{ url_for('book') }}" role="button">Book this service</a></p>
+{% else %}
+<p><span class="badge">Unavailable</span> This service is currently unavailable, so it cannot be booked.</p>
+{% endif %}
 
 {% if related %}
 <h2>More {{ service.category }} services</h2>
