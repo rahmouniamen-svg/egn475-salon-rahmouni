@@ -66,16 +66,28 @@ def get_services():
     ).fetchall()
 
 
-def validate_service(form):
+def validate_service(form, exclude_id=None):
     """Check a service form and return a list of error messages (empty = OK).
 
     One function for both the create and the edit form, so the rules live in
     one place. ``form.get(..., type=int)`` and ``type=float`` return None for
-    bad input instead of crashing.
+    bad input instead of crashing. ``exclude_id`` is the service being edited,
+    so saving it under its own name is not a duplicate.
     """
     errors = []
-    if not form.get("name", "").strip():
+    name = form.get("name", "").strip()
+    if not name:
         errors.append("A service name is required.")
+    else:
+        # A service name must be unique (case-insensitive, ignoring extra
+        # spaces), so two identical cards never appear on the services list
+        # or twice in the booking dropdown.
+        existing = db.get_db().execute(
+            "SELECT id FROM services WHERE LOWER(name) = LOWER(?)",
+            (name,),
+        ).fetchone()
+        if existing is not None and existing["id"] != exclude_id:
+            errors.append("A service with this name already exists.")
     duration = form.get("duration_minutes", type=int)
     if duration is None:
         errors.append("Enter a duration in whole minutes.")
@@ -376,7 +388,7 @@ def service_edit(service_id):
     if service is None:
         abort(404)
     if request.method == "POST":
-        errors = validate_service(request.form)
+        errors = validate_service(request.form, exclude_id=service_id)
         name = request.form.get("name", "").strip()
         category = request.form.get("category", "Hair").strip() or "Hair"
         description = request.form.get("description", "").strip()

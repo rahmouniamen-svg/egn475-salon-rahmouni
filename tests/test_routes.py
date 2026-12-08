@@ -812,3 +812,87 @@ def test_my_appointments_shows_cancel_button_for_open_appointments(client):
     # Appointments 1 (completed) and 2 (canceled) cannot.
     assert 'action="/appointments/1/cancel"' not in html
     assert 'action="/appointments/2/cancel"' not in html
+
+
+# ---------------------------------------------------------------------------
+# Week 6 Assignment 6.2, fix 2 (finding #2): duplicate service names are
+# rejected. The walkthrough added "Kids cut" three times with no error.
+# ---------------------------------------------------------------------------
+
+def _service_count():
+    with app.app_context():
+        return db.get_db().execute(
+            "SELECT COUNT(*) FROM services"
+        ).fetchone()[0]
+
+
+def test_new_service_duplicate_name_is_refused(client):
+    login_staff(client)
+    assert _service_count() == 7
+    response = client.post("/admin/services/new", data=_service_form(
+        name="Balayage", duration_minutes="30", price_dollars="18.00",
+    ))
+    assert response.status_code == 400
+    assert "A service with this name already exists." in response.get_data(as_text=True)
+    assert _service_count() == 7
+
+
+def test_new_service_duplicate_name_case_is_refused(client):
+    login_staff(client)
+    response = client.post("/admin/services/new", data=_service_form(
+        name="balayage", duration_minutes="30", price_dollars="18.00",
+    ))
+    assert response.status_code == 400
+    assert "A service with this name already exists." in response.get_data(as_text=True)
+    assert _service_count() == 7
+
+
+def test_new_service_duplicate_name_with_spaces_is_refused(client):
+    login_staff(client)
+    response = client.post("/admin/services/new", data=_service_form(
+        name="  Balayage  ", duration_minutes="30", price_dollars="18.00",
+    ))
+    assert response.status_code == 400
+    assert "A service with this name already exists." in response.get_data(as_text=True)
+    assert _service_count() == 7
+
+
+def test_new_service_duplicate_error_keeps_typed_values(client):
+    login_staff(client)
+    response = client.post("/admin/services/new", data=_service_form(
+        name="Balayage", duration_minutes="45", price_dollars="19.99",
+    ))
+    assert response.status_code == 400
+    html = response.get_data(as_text=True)
+    assert "A service with this name already exists." in html
+    assert 'value="45"' in html
+    assert 'value="19.99"' in html
+
+
+def test_edit_to_another_services_name_is_refused(client):
+    login_staff(client)
+    # Service 2 (Blowout & Style) renamed to Balayage, which already exists.
+    response = client.post("/services/2/edit", data=_service_form(
+        name="Balayage", duration_minutes="45", price_dollars="35.00",
+    ))
+    assert response.status_code == 400
+    assert "A service with this name already exists." in response.get_data(as_text=True)
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT name FROM services WHERE id = 2"
+        ).fetchone()
+    assert row["name"] == "Blowout & Style"
+
+
+def test_edit_keeping_its_own_name_succeeds(client):
+    login_staff(client)
+    response = client.post("/services/1/edit", data=_service_form(
+        name="Signature Haircut", duration_minutes="60", price_dollars="45.00",
+    ))
+    assert response.status_code == 302
+    assert "/services" in response.headers["Location"]
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT name FROM services WHERE id = 1"
+        ).fetchone()
+    assert row["name"] == "Signature Haircut"
