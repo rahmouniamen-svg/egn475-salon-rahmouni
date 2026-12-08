@@ -10,7 +10,7 @@
 <div class="table-scroll">
 <table>
   <thead>
-    <tr><th>Date</th><th>Time</th><th>Service</th><th>Stylist</th><th>Status</th></tr>
+    <tr><th>Date</th><th>Time</th><th>Service</th><th>Stylist</th><th>Status</th><th>Cancel</th></tr>
   </thead>
   <tbody>
     {% for appointment in appointments %}
@@ -22,6 +22,13 @@
       <td><a href="{{ url_for('service_detail', service_id=service.id) }}">{{ service.name }}</a></td>
       <td>{{ stylist.name }}</td>
       <td><span class="badge">{{ status_label(appointment.status) }}</span></td>
+      <td>
+        {% if appointment.status in ("requested", "confirmed") %}
+        <form method="post" action="{{ url_for('appointment_cancel', appointment_id=appointment.id) }}">
+          <button type="submit">Cancel</button>
+        </form>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </tbody>

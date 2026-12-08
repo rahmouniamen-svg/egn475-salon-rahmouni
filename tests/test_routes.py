@@ -721,3 +721,94 @@ def test_detail_of_unavailable_service_has_no_book_button(client):
     html = client.get("/services/2").get_data(as_text=True)
     assert "Book this service" in html
     assert "Unavailable" not in html
+
+
+# ---------------------------------------------------------------------------
+# Week 6 Assignment 6.2, fix 1 (finding #1): clients can cancel their own
+# appointments. The walkthrough found no cancel control on My Appointments
+# in any of the three sessions.
+# ---------------------------------------------------------------------------
+
+def test_client_cancels_own_requested_appointment(client):
+    login_client(client)
+    # Appointment 3 (Balayage, 2026-11-29) is requested and belongs to lucia.
+    assert _appointment_status(3) == "requested"
+    response = client.post("/appointments/3/cancel", follow_redirects=True)
+    assert response.status_code == 200
+    assert "Appointment canceled." in response.get_data(as_text=True)
+    assert _appointment_status(3) == "canceled"
+    # A canceled appointment has no Cancel button any more.
+    html = client.get("/appointments").get_data(as_text=True)
+    assert 'action="/appointments/3/cancel"' not in html
+
+
+def test_client_cancels_own_confirmed_appointment(client):
+    login_client(client)
+    # Appointment 4 (Blowout & Style, 2026-12-05) is confirmed.
+    assert _appointment_status(4) == "confirmed"
+    response = client.post("/appointments/4/cancel", follow_redirects=True)
+    assert "Appointment canceled." in response.get_data(as_text=True)
+    assert _appointment_status(4) == "canceled"
+
+
+def test_client_cannot_cancel_another_users_appointment(client):
+    # Ana books an appointment as herself.
+    client.post("/register", data={"username": "ana", "password": "ana12345"})
+    login_as(client, "ana", "ana12345")
+    client.post("/book", data=_booking_form())
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT id FROM appointments WHERE client_name = 'Ana Gomez'"
+        ).fetchone()
+    ana_appointment = row["id"]
+    # Lucia tries to cancel Ana's appointment.
+    login_client(client)
+    response = client.post(f"/appointments/{ana_appointment}/cancel")
+    assert response.status_code == 403
+    assert _appointment_status(ana_appointment) == "requested"
+
+
+def test_client_cannot_cancel_a_completed_appointment(client):
+    login_client(client)
+    # Appointment 1 is completed.
+    assert _appointment_status(1) == "completed"
+    response = client.post("/appointments/1/cancel", follow_redirects=True)
+    assert response.status_code == 200
+    assert "cannot be canceled" in response.get_data(as_text=True)
+    assert _appointment_status(1) == "completed"
+
+
+def test_staff_can_cancel_any_appointment(client):
+    login_staff(client)
+    response = client.post("/appointments/3/cancel", follow_redirects=True)
+    assert "Appointment canceled." in response.get_data(as_text=True)
+    assert _appointment_status(3) == "canceled"
+
+
+def test_guest_is_redirected_to_login_for_cancel(client):
+    response = client.post("/appointments/3/cancel")
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]
+    assert _appointment_status(3) == "requested"
+
+
+def test_cancel_get_returns_405(client):
+    login_client(client)
+    assert client.get("/appointments/3/cancel").status_code == 405
+    assert _appointment_status(3) == "requested"
+
+
+def test_cancel_missing_appointment_returns_404(client):
+    login_client(client)
+    assert client.post("/appointments/999/cancel").status_code == 404
+
+
+def test_my_appointments_shows_cancel_button_for_open_appointments(client):
+    login_client(client)
+    html = client.get("/appointments").get_data(as_text=True)
+    # Appointments 3 (requested) and 4 (confirmed) can be canceled.
+    assert 'action="/appointments/3/cancel"' in html
+    assert 'action="/appointments/4/cancel"' in html
+    # Appointments 1 (completed) and 2 (canceled) cannot.
+    assert 'action="/appointments/1/cancel"' not in html
+    assert 'action="/appointments/2/cancel"' not in html

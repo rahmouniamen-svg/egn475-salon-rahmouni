@@ -498,6 +498,38 @@ def calendar():
     )
 
 
+@app.route("/appointments/<int:appointment_id>/cancel", methods=["POST"])
+@login_required
+def appointment_cancel(appointment_id):
+    """Let a client cancel their own appointment. POST only.
+
+    A client may cancel only their own appointment (staff may cancel any),
+    and only from requested or confirmed, the same moves the staff calendar
+    allows. Anything else changes nothing and flashes why.
+    """
+    database = db.get_db()
+    appointment = database.execute(
+        "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
+    ).fetchone()
+    if appointment is None:
+        abort(404)
+    if g.user["role"] != "staff" and appointment["user_id"] != g.user["id"]:
+        abort(403)
+    if "canceled" not in ALLOWED_MOVES.get(appointment["status"], []):
+        flash(
+            "That appointment cannot be canceled: it is already "
+            f"{appointment['status']}."
+        )
+        return redirect(url_for("appointments"))
+    database.execute(
+        "UPDATE appointments SET status = 'canceled' WHERE id = ?",
+        (appointment_id,),
+    )
+    database.commit()
+    flash("Appointment canceled.")
+    return redirect(url_for("appointments"))
+
+
 @app.route("/appointments/<int:appointment_id>/status", methods=["POST"])
 @login_required
 @staff_required
