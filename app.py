@@ -101,10 +101,16 @@ def validate_service(form, exclude_id=None):
             "15-minute slots, so a duration like 23 minutes cannot be scheduled."
         )
     price = form.get("price_dollars", type=float)
+    price_text = form.get("price_dollars", "").strip()
     if price is None:
         errors.append("Enter a price in dollars.")
     elif price <= 0:
         errors.append("Price must be more than $0.")
+    elif price > 1000:
+        errors.append("Price must be $1000 or less.")
+    elif "." in price_text and len(price_text.split(".")[1]) > 2:
+        # 45.999 would silently round to $46.00 when stored as cents.
+        errors.append("Enter a price with at most two decimal places.")
     return errors
 
 

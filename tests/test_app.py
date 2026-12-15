@@ -262,3 +262,25 @@ def test_register_spaces_only_password_is_rejected(client):
     })
     assert response.status_code == 400
     assert "spaces" in response.get_data(as_text=True)
+
+
+def test_service_price_must_be_realistic(client):
+    """Bug #6: a price of 99999999 saved, and 45.999 silently rounded
+    to $46.00. Prices must be $1000 or less with at most two decimals."""
+    login_staff(client)
+    form = {
+        "category": "Hair", "description": "desc",
+        "duration_minutes": "30",
+    }
+    huge = client.post("/admin/services/new", data={
+        **form, "name": "Pricey", "price_dollars": "99999999",
+    })
+    assert huge.status_code == 400
+    rounded = client.post("/admin/services/new", data={
+        **form, "name": "Rounding", "price_dollars": "45.999",
+    })
+    assert rounded.status_code == 400
+    ok = client.post("/admin/services/new", data={
+        **form, "name": "Fair Price", "price_dollars": "45.99",
+    })
+    assert ok.status_code == 302
