@@ -217,3 +217,18 @@ def test_booking_earlier_today_is_rejected(client, monkeypatch):
         **VALID_BOOKING, "date": "2027-02-01", "time": "15:00",
     })
     assert ok.status_code == 302
+
+
+def test_register_username_case_duplicate_is_rejected(client):
+    """Bug #3: registering LUCIA must not create a second account that
+    looks like the existing lucia account."""
+    response = client.post("/register", data={
+        "username": "LUCIA", "password": "password123",
+    })
+    assert response.status_code == 400
+    assert "taken" in response.get_data(as_text=True)
+    # Login ignores case, so lucia can sign in as LUCIA with her password.
+    login = client.post("/login", data={
+        "username": "LUCIA", "password": "lucia1234",
+    })
+    assert login.status_code == 302

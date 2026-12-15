@@ -272,6 +272,19 @@ def register():
                 "register.html", errors=errors, username=username,
             ), 400
         database = db.get_db()
+        # Usernames are unique ignoring case, so LUCIA cannot become a
+        # second account that looks like lucia. The UNIQUE constraint
+        # alone is case-sensitive and would allow it.
+        existing = database.execute(
+            "SELECT id FROM users WHERE username = ? COLLATE NOCASE",
+            (username,),
+        ).fetchone()
+        if existing is not None:
+            return render_template(
+                "register.html",
+                errors=["That username is taken."],
+                username=username,
+            ), 400
         try:
             database.execute(
                 "INSERT INTO users (username, password_hash, role)"
@@ -299,7 +312,8 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         user = db.get_db().execute(
-            "SELECT * FROM users WHERE username = ?", (username,)
+            "SELECT * FROM users WHERE username = ? COLLATE NOCASE",
+            (username,)
         ).fetchone()
         if user is None or not check_password_hash(
             user["password_hash"], password
