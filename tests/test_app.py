@@ -253,3 +253,12 @@ def test_long_text_fields_are_rejected(client):
         "duration_minutes": "30", "price_dollars": "20.00",
     })
     assert service.status_code == 400
+
+
+def test_register_spaces_only_password_is_rejected(client):
+    """Bug #5: a password of eight spaces passed the length check."""
+    response = client.post("/register", data={
+        "username": "spacepw", "password": "        ",
+    })
+    assert response.status_code == 400
+    assert "spaces" in response.get_data(as_text=True)

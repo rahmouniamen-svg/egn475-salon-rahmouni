@@ -273,6 +273,8 @@ def register():
             errors.append("A username must be 30 characters or fewer.")
         if len(password) < 8:
             errors.append("Password must be at least 8 characters.")
+        elif not password.strip():
+            errors.append("Password must not be only spaces.")
         if errors:
             return render_template(
                 "register.html", errors=errors, username=username,
