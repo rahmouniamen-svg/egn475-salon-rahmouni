@@ -4,21 +4,9 @@ Written in three parts: a first hand-written test, happy-path tests
 drafted with help and then reviewed, and edge-case tests marked with
 EDGE CASE comments.
 """
-from conftest import login_client, login_staff
-
-
-def test_home_page_returns_200(client):
-    """First test, written by hand: the home page loads."""
-    response = client.get("/")
-    assert response.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# Edge cases written by me. Each one checks a different risk.
-# ---------------------------------------------------------------------------
-
 import db
 from app import app
+from conftest import login_client, login_staff
 
 VALID_BOOKING = {
     "name": "Ana Gomez",
@@ -28,6 +16,59 @@ VALID_BOOKING = {
     "time": "10:00",
 }
 
+
+def test_home_page_returns_200(client):
+    """First test, written by hand: the home page loads."""
+    response = client.get("/")
+    assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Happy-path tests: first draft, then reviewed (see PDF AI log).
+# ---------------------------------------------------------------------------
+
+def test_services_page_loads(client):
+    response = client.get("/services")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Signature Haircut" in html
+    assert "$45.00" in html
+
+
+def test_client_can_book_appointment_and_it_is_saved(client):
+    login_client(client)
+    response = client.post(
+        "/book", data={**VALID_BOOKING, "date": "2027-02-10"}
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        row = db.get_db().execute(
+            "SELECT status FROM appointments"
+            " WHERE client_name = 'Ana Gomez' AND date = '2027-02-10'"
+        ).fetchone()
+    assert row is not None
+    assert row["status"] == "requested"
+
+
+def test_booking_redirects_to_my_appointments(client):
+    login_client(client)
+    response = client.post(
+        "/book", data={**VALID_BOOKING, "date": "2027-02-11"}
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/appointments")
+
+
+def test_staff_can_open_staff_calendar(client):
+    login_staff(client)
+    response = client.get("/calendar")
+    assert response.status_code == 200
+    assert "Sofia Marino" in response.get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------
+# Edge cases written by me. Each one checks a different risk.
+# ---------------------------------------------------------------------------
 
 def _appointment_count():
     with app.app_context():
