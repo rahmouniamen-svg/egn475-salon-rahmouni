@@ -166,3 +166,27 @@ def test_canceled_slot_can_be_booked_again(client):
     assert cancel.status_code == 302
     rebooked = client.post("/book", data={**form, "name": "Second Person"})
     assert rebooked.status_code == 302
+
+
+# ---------------------------------------------------------------------------
+# Bug bash regression tests (Week 7.2). Each test failed on the old code
+# and passes after its fix.
+# ---------------------------------------------------------------------------
+
+def test_booking_ending_after_closing_is_rejected(client):
+    """Bug #1: a 150-minute balayage at 17:30 ends at 20:00, after the
+    salon closes at 18:00. It must be refused."""
+    login_client(client)
+    before = _appointment_count()
+    response = client.post("/book", data={
+        **VALID_BOOKING, "service_id": "3", "date": "2027-02-12",
+        "time": "17:30",
+    })
+    assert response.status_code == 400
+    assert "closing" in response.get_data(as_text=True)
+    assert _appointment_count() == before
+    # A haircut ending exactly at closing time is still allowed.
+    ok = client.post("/book", data={
+        **VALID_BOOKING, "date": "2027-02-12", "time": "17:00",
+    })
+    assert ok.status_code == 302

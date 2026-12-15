@@ -453,7 +453,9 @@ def test_book_time_outside_opening_hours_is_refused(client):
 
 def test_book_opening_and_closing_times_are_allowed(client):
     login_client(client)
-    for time in ("09:00", "17:30"):
+    # 17:00 is the last start for a 60-minute haircut: it ends at the
+    # 18:00 closing time (bug bash fix #1).
+    for time in ("09:00", "17:00"):
         response = client.post("/book", data=_booking_form(time=time))
         assert response.status_code == 302
 

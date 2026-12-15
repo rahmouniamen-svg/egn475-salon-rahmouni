@@ -159,6 +159,16 @@ def validate_appointment(form):
             errors.append("Choose a time between 09:00 and 17:30.")
     except ValueError:
         errors.append("Choose a time.")
+    # The salon closes at 18:00, so an appointment must end by then.
+    # A 150-minute balayage starting at 17:30 would end at 20:00.
+    if service is not None and chosen:
+        end_minutes = chosen.hour * 60 + chosen.minute \
+            + service["duration_minutes"]
+        if end_minutes > 18 * 60:
+            errors.append(
+                "That appointment would end after closing time (18:00)."
+                " Choose an earlier time or a shorter service."
+            )
     # A stylist cannot be in two places at once: reject a booking that
     # overlaps one the stylist already has that day. Canceled
     # appointments free their slot, and back-to-back is allowed.
