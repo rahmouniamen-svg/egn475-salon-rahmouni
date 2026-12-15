@@ -11,3 +11,117 @@ def test_home_page_returns_200(client):
     """First test, written by hand: the home page loads."""
     response = client.get("/")
     assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Edge cases written by me. Each one checks a different risk.
+# ---------------------------------------------------------------------------
+
+import db
+from app import app
+
+VALID_BOOKING = {
+    "name": "Ana Gomez",
+    "service_id": "1",   # Signature Haircut, 60 minutes
+    "stylist_id": "1",   # Sofia Marino
+    "date": "2027-02-01",
+    "time": "10:00",
+}
+
+
+def _appointment_count():
+    with app.app_context():
+        return db.get_db().execute(
+            "SELECT COUNT(*) AS c FROM appointments"
+        ).fetchone()["c"]
+
+
+# EDGE CASE (mine): two clients must not book the same stylist at the
+# same time, or overlapping times, or the salon is double-booked
+def test_double_booked_slot_is_rejected(client):
+    login_client(client)
+    assert client.post("/book", data=VALID_BOOKING).status_code == 302
+    before = _appointment_count()
+    same_slot = client.post(
+        "/book", data={**VALID_BOOKING, "name": "Second Person"}
+    )
+    assert same_slot.status_code == 400
+    assert "already booked" in same_slot.get_data(as_text=True)
+    overlap = client.post(
+        "/book", data={**VALID_BOOKING, "name": "Overlap", "time": "10:30"}
+    )
+    assert overlap.status_code == 400
+    assert _appointment_count() == before
+    # Back-to-back is fine: the first appointment ends at 11:00.
+    next_client = client.post(
+        "/book", data={**VALID_BOOKING, "name": "Next Client", "time": "11:00"}
+    )
+    assert next_client.status_code == 302
+
+
+# EDGE CASE (mine): a stylist id that does not exist must not save an
+# appointment with a stylist the salon does not have
+def test_unknown_stylist_is_rejected(client):
+    login_client(client)
+    before = _appointment_count()
+    response = client.post(
+        "/book", data={**VALID_BOOKING, "stylist_id": "999"}
+    )
+    assert response.status_code == 400
+    assert _appointment_count() == before
+
+
+# EDGE CASE (mine): a client name made only of spaces passes a simple
+# "if name" check unless the form value is stripped
+def test_spaces_only_client_name_is_rejected(client):
+    login_client(client)
+    before = _appointment_count()
+    response = client.post("/book", data={**VALID_BOOKING, "name": "   "})
+    assert response.status_code == 400
+    assert _appointment_count() == before
+
+
+# EDGE CASE (mine): a client must not confirm their own appointment;
+# only staff can move an appointment through the workflow
+def test_client_cannot_confirm_own_appointment(client):
+    login_client(client)
+    assert client.post("/book", data=VALID_BOOKING).status_code == 302
+    with app.app_context():
+        appointment_id = db.get_db().execute(
+            "SELECT id FROM appointments WHERE client_name = 'Ana Gomez'"
+        ).fetchone()["id"]
+    response = client.post(
+        f"/appointments/{appointment_id}/status", data={"status": "confirmed"}
+    )
+    assert response.status_code == 403
+    with app.app_context():
+        status = db.get_db().execute(
+            "SELECT status FROM appointments WHERE id = ?", (appointment_id,)
+        ).fetchone()["status"]
+    assert status == "requested"
+
+
+# EDGE CASE (mine): posting a booking while logged out must redirect
+# to the login page and save nothing
+def test_logged_out_booking_redirects_to_login_and_saves_nothing(client):
+    before = _appointment_count()
+    response = client.post("/book", data=VALID_BOOKING)
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]
+    assert _appointment_count() == before
+
+
+# EDGE CASE (mine): a canceled appointment must free its slot, so the
+# same stylist, date and time can be booked again
+def test_canceled_slot_can_be_booked_again(client):
+    login_client(client)
+    form = {**VALID_BOOKING, "date": "2027-02-05"}
+    assert client.post("/book", data=form).status_code == 302
+    with app.app_context():
+        appointment_id = db.get_db().execute(
+            "SELECT id FROM appointments WHERE client_name = 'Ana Gomez'"
+        ).fetchone()["id"]
+    cancel = client.post(f"/appointments/{appointment_id}/cancel")
+    assert cancel.status_code == 302
+    rebooked = client.post("/book", data={**form, "name": "Second Person"})
+    assert rebooked.status_code == 302
