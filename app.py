@@ -106,22 +106,45 @@ def validate_service(form, exclude_id=None):
     return errors
 
 
+def _minutes_since_midnight(time_text):
+    """Minutes since midnight for 'HH:MM' or seeded 'H:MM AM' times."""
+    text = time_text.strip().upper()
+    try:
+        parsed = time_type.fromisoformat(text)
+        return parsed.hour * 60 + parsed.minute
+    except ValueError:
+        pass
+    for suffix, offset in ((" AM", 0), (" PM", 12 * 60)):
+        if text.endswith(suffix):
+            hour_text, minute_text = text[: -len(suffix)].split(":")
+            hour = int(hour_text) % 12
+            return offset + hour * 60 + int(minute_text)
+    return None
+
+
 def validate_appointment(form):
     """Check a booking form and return a list of error messages (empty = OK)."""
     errors = []
     if not form.get("name", "").strip():
         errors.append("Your name is required.")
+    service = None
     service_id = form.get("service_id", type=int)
     if service_id is None:
         errors.append("Choose a service.")
     else:
         service = db.get_db().execute(
-            "SELECT id FROM services WHERE id = ? AND active = 1",
+            "SELECT id, duration_minutes FROM services"
+            " WHERE id = ? AND active = 1",
             (service_id,),
         ).fetchone()
         if service is None:
             errors.append("Choose an available service.")
+    stylist_id = form.get("stylist_id", type=int)
+    if stylist_id not in {stylist["id"] for stylist in SAMPLE_STYLISTS}:
+        errors.append("Choose a stylist.")
+        stylist_id = None
     date_text = form.get("date", "")
+    day = None
     try:
         day = date.fromisoformat(date_text)
         if day < date.today():
@@ -129,12 +152,37 @@ def validate_appointment(form):
     except ValueError:
         errors.append("Choose a date.")
     time_text = form.get("time", "")
+    chosen = None
     try:
         chosen = time_type.fromisoformat(time_text)
         if not (time_type(9, 0) <= chosen <= time_type(17, 30)):
             errors.append("Choose a time between 09:00 and 17:30.")
     except ValueError:
         errors.append("Choose a time.")
+    # A stylist cannot be in two places at once: reject a booking that
+    # overlaps one the stylist already has that day. Canceled
+    # appointments free their slot, and back-to-back is allowed.
+    if service is not None and stylist_id is not None and day and chosen:
+        new_start = chosen.hour * 60 + chosen.minute
+        new_end = new_start + service["duration_minutes"]
+        existing = db.get_db().execute(
+            "SELECT a.time, s.duration_minutes FROM appointments a"
+            " JOIN services s ON s.id = a.service_id"
+            " WHERE a.stylist_id = ? AND a.date = ?"
+            " AND a.status != 'canceled'",
+            (stylist_id, date_text),
+        ).fetchall()
+        for row in existing:
+            start = _minutes_since_midnight(row["time"])
+            if start is None:
+                continue
+            end = start + row["duration_minutes"]
+            if new_start < end and start < new_end:
+                errors.append(
+                    "That stylist is already booked at that time."
+                    " Choose another time or stylist."
+                )
+                break
     return errors
 
 
