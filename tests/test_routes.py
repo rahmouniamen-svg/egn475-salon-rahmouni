@@ -1,41 +1,9 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import db  # noqa: E402
-from app import app  # noqa: E402
-
-
-@pytest.fixture
-def client(tmp_path):
-    """A test client with a fresh database from schema.sql."""
-    app.config["DATABASE"] = str(tmp_path / "test.sqlite")
-    app.config["TESTING"] = True
-    with app.app_context():
-        db.init_db()
-        db.seed_users()
-    with app.test_client() as test_client:
-        yield test_client
-
-
-def login_as(test_client, username, password):
-    """Log in and return the response; the login must redirect home."""
-    response = test_client.post(
-        "/login", data={"username": username, "password": password}
-    )
-    assert response.status_code == 302
-    return response
-
-
-def login_client(test_client):
-    return login_as(test_client, "lucia", "lucia1234")
-
-
-def login_staff(test_client):
-    return login_as(test_client, "sofia", "sofia1234")
+import db
+from app import app
+from conftest import login as login_as
+from conftest import login_client, login_staff
 
 
 def test_home(client):
