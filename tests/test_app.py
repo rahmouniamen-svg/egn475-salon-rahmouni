@@ -232,3 +232,24 @@ def test_register_username_case_duplicate_is_rejected(client):
         "username": "LUCIA", "password": "lucia1234",
     })
     assert login.status_code == 302
+
+
+def test_long_text_fields_are_rejected(client):
+    """Bug #4: pasting 500 characters into name fields must be refused,
+    not saved to break lists and pages."""
+    login_client(client)
+    booking = client.post("/book", data={
+        **VALID_BOOKING, "name": "A" * 500, "date": "2027-02-15",
+    })
+    assert booking.status_code == 400
+    client.get("/logout")
+    register = client.post("/register", data={
+        "username": "u" * 500, "password": "password123",
+    })
+    assert register.status_code == 400
+    login_staff(client)
+    service = client.post("/admin/services/new", data={
+        "name": "B" * 500, "category": "Hair", "description": "desc",
+        "duration_minutes": "30", "price_dollars": "20.00",
+    })
+    assert service.status_code == 400

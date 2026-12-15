@@ -78,6 +78,8 @@ def validate_service(form, exclude_id=None):
     name = form.get("name", "").strip()
     if not name:
         errors.append("A service name is required.")
+    elif len(name) > 80:
+        errors.append("A service name must be 80 characters or fewer.")
     else:
         # A service name must be unique (case-insensitive, ignoring extra
         # spaces), so two identical cards never appear on the services list
@@ -127,6 +129,8 @@ def validate_appointment(form):
     errors = []
     if not form.get("name", "").strip():
         errors.append("Your name is required.")
+    elif len(form.get("name", "").strip()) > 80:
+        errors.append("Your name must be 80 characters or fewer.")
     service = None
     service_id = form.get("service_id", type=int)
     if service_id is None:
@@ -265,6 +269,8 @@ def register():
         errors = []
         if not username:
             errors.append("A username is required.")
+        elif len(username) > 30:
+            errors.append("A username must be 30 characters or fewer.")
         if len(password) < 8:
             errors.append("Password must be at least 8 characters.")
         if errors:
