@@ -10,7 +10,7 @@ Prices are stored as whole cents and shown with two decimals via the
 import functools
 import os
 import sqlite3
-from datetime import date, time as time_type
+from datetime import date, datetime, time as time_type
 
 from flask import (
     Flask, abort, flash, g, redirect, render_template, request, session,
@@ -159,6 +159,12 @@ def validate_appointment(form):
             errors.append("Choose a time between 09:00 and 17:30.")
     except ValueError:
         errors.append("Choose a time.")
+    # A booking for today at a time that already passed is in the past,
+    # even though the date is not.
+    now = datetime.now()
+    if day is not None and chosen and day == now.date() \
+            and chosen < now.time():
+        errors.append("Choose a time that is not in the past.")
     # The salon closes at 18:00, so an appointment must end by then.
     # A 150-minute balayage starting at 17:30 would end at 20:00.
     if service is not None and chosen:

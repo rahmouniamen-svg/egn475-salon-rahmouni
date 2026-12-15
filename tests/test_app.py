@@ -190,3 +190,30 @@ def test_booking_ending_after_closing_is_rejected(client):
         **VALID_BOOKING, "date": "2027-02-12", "time": "17:00",
     })
     assert ok.status_code == 302
+
+
+def test_booking_earlier_today_is_rejected(client, monkeypatch):
+    """Bug #2: booking today at a time that already passed must be
+    refused, even though the date itself is not in the past."""
+    import app as app_module
+    from datetime import datetime as real_datetime
+
+    class FakeDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 2, 1, 14, 0)
+
+    monkeypatch.setattr(app_module, "datetime", FakeDatetime, raising=False)
+    login_client(client)
+    before = _appointment_count()
+    response = client.post("/book", data={
+        **VALID_BOOKING, "date": "2027-02-01", "time": "09:00",
+    })
+    assert response.status_code == 400
+    assert "not in the past" in response.get_data(as_text=True)
+    assert _appointment_count() == before
+    # Later today is still fine.
+    ok = client.post("/book", data={
+        **VALID_BOOKING, "date": "2027-02-01", "time": "15:00",
+    })
+    assert ok.status_code == 302
