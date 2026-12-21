@@ -1,8 +1,8 @@
-"""Bella Vista Salon (Option B) — EGN 475 Week 4 Assignment 4.1.
+"""Bella Vista Salon (Option B) — EGN 475 appointment booker.
 
-Flask + SQLite. Services are read from the database (schema.sql, via db.py);
-the staff calendar and My Appointments pages still use sample lists in Week 4
-(their tables are seeded, and they move to the database in a later week).
+Flask + SQLite. Services, users, and appointments live in the database
+(schema.sql, via db.py) inside Flask's instance folder, so the app works
+the same on a laptop and on PythonAnywhere.
 Prices are stored as whole cents and shown with two decimals via the
 ``money`` filter.
 """
@@ -21,7 +21,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import db
 
 app = Flask(__name__)
-app.config["DATABASE"] = os.path.join(app.instance_path, "salon.sqlite")
+app.config["DATABASE"] = os.path.join(app.instance_path, "egn475.sqlite")
 # Flash messages need a secret key. The key comes from the environment in a
 # real deployment; "dev" is only the fallback for this class prototype.
 # Never commit a real secret key to GitHub.
