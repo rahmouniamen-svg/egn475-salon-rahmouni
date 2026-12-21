@@ -4,7 +4,7 @@ A Flask + SQLite appointment booker for a small hair and beauty salon:
 clients browse services and book appointments, and staff manage the
 calendar and the service menu.
 
-**Live site:** https://rahmouniamen.pythonanywhere.com
+**Live site:** https://amen17.pythonanywhere.com
 
 ## Option and target users
 
